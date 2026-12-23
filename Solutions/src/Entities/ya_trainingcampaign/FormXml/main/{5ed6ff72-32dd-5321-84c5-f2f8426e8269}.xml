@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<forms xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <systemform>
+    <formid>{5ed6ff72-32dd-5321-84c5-f2f8426e8269}</formid>
+    <IntroducedVersion>1.1.0.0</IntroducedVersion>
+    <FormPresentation>1</FormPresentation>
+    <FormActivationState>1</FormActivationState>
+    <form>
+      <tabs><tab verticallayout="true" id="{ba87faef-342b-53bb-9ebd-302019c93a96}" IsUserDefined="1"><labels><label description="全般" languagecode="1041" /></labels>
+        <columns><column width="100%"><sections><section showlabel="true" showbar="false" IsUserDefined="0" id="{ec40ec9f-58f1-5d7a-8a9a-7efb6b0fa513}" name="General"><labels><label description="全般" languagecode="1041" /></labels>
+        <rows>
+<row><cell id="{e18343f6-54b4-56e8-93f1-a647e32bde80}"><labels><label description="訓練の名前" languagecode="1041" /></labels><control id="ya_name" classid="{4273EDBD-AC1D-40D3-9FB2-095C621B552D}" datafieldname="ya_name" /></cell></row>
+<row><cell id="{2949ece1-0c4d-514f-85f2-7d0c86a6796e}"><labels><label description="承認者" languagecode="1041" /></labels><control id="ya_approvedby" classid="{4273EDBD-AC1D-40D3-9FB2-095C621B552D}" datafieldname="ya_approvedby" /></cell></row>
+<row><cell id="{cc56badc-29f2-55bd-b82e-cb97099b8e60}"><labels><label description="送信数" languagecode="1041" /></labels><control id="ya_sentcount" classid="{C6D124CA-7EDA-4A60-AEA9-7FB8D318B68F}" datafieldname="ya_sentcount" disabled="true" /></cell></row>
+<row><cell id="{b9779ff2-39e5-5192-9ec0-b08282984621}"><labels><label description="アクセス数" languagecode="1041" /></labels><control id="ya_openedcount" classid="{C6D124CA-7EDA-4A60-AEA9-7FB8D318B68F}" datafieldname="ya_openedcount" disabled="true" /></cell></row>
+</rows></section></sections></column></columns></tab></tabs>
+      <DisplayConditions Order="0" FallbackForm="true"><Everyone /></DisplayConditions>
+    </form>
+    <IsCustomizable>1</IsCustomizable>
+    <CanBeDeleted>1</CanBeDeleted>
+    <LocalizedNames><LocalizedName description="情報" languagecode="1041" /></LocalizedNames>
+  </systemform>
+</forms>

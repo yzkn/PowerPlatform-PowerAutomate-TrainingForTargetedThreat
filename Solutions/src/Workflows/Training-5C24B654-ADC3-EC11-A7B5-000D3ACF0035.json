@@ -1,0 +1,489 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_sharedcommondataserviceforapps_kawada"
+        },
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        }
+      },
+      "shared_office365": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_sharedoffice365_kawada"
+        },
+        "api": {
+          "name": "shared_office365"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "Kawada 訓練ページの URL (ya_kawada_trapurl)": {
+          "defaultValue": "なし",
+          "type": "String",
+          "metadata": {
+            "schemaName": "ya_kawada_trapurl",
+            "description": "フロー Trap の「HTTP 要求の受信時」に表示される URL。署名を含むため、公開しない"
+          }
+        },
+        "Kawada 送信を許可するドメイン (ya_kawada_alloweddomains)": {
+          "defaultValue": "なし",
+          "type": "String",
+          "metadata": {
+            "schemaName": "ya_kawada_alloweddomains",
+            "description": "訓練のメールを送ってよい自組織のドメイン。セミコロンで区切る。「なし」のときは誰にも送らない"
+          }
+        },
+        "Kawada 管理者のメール (ya_kawada_adminmail)": {
+          "defaultValue": "なし",
+          "type": "String",
+          "metadata": {
+            "schemaName": "ya_kawada_adminmail",
+            "description": "フローが失敗したときの通知の宛先。「なし」にすると通知しない"
+          }
+        }
+      },
+      "triggers": {
+        "manual": {
+          "type": "Request",
+          "kind": "Button",
+          "inputs": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "title": "訓練の名前",
+                  "type": "string",
+                  "x-ms-dynamically-added": true,
+                  "description": "例: 2026 年度 第 1 回",
+                  "x-ms-content-hint": "TEXT"
+                },
+                "text_1": {
+                  "title": "承認者",
+                  "type": "string",
+                  "x-ms-dynamically-added": true,
+                  "description": "この訓練の実施を承認した人の名前",
+                  "x-ms-content-hint": "TEXT"
+                }
+              },
+              "required": [
+                "text",
+                "text_1"
+              ]
+            }
+          }
+        }
+      },
+      "actions": {
+        "Trainingの処理": {
+          "runAfter": {},
+          "type": "Scope",
+          "actions": {
+            "設定がそろっているか": {
+              "runAfter": {},
+              "type": "If",
+              "expression": {
+                "and": [
+                  {
+                    "startsWith": [
+                      "@parameters('Kawada 訓練ページの URL (ya_kawada_trapurl)')",
+                      "https://"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "equals": [
+                        "@parameters('Kawada 送信を許可するドメイン (ya_kawada_alloweddomains)')",
+                        "なし"
+                      ]
+                    }
+                  },
+                  {
+                    "not": {
+                      "equals": [
+                        "@parameters('Kawada 送信を許可するドメイン (ya_kawada_alloweddomains)')",
+                        ""
+                      ]
+                    }
+                  }
+                ]
+              },
+              "actions": {},
+              "else": {
+                "actions": {
+                  "設定の不足で終了する": {
+                    "runAfter": {},
+                    "type": "Terminate",
+                    "inputs": {
+                      "runStatus": "Failed",
+                      "runError": {
+                        "message": "環境変数「訓練ページの URL」と「送信を許可するドメイン」を設定してください。"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "許可するドメイン": {
+              "runAfter": {
+                "設定がそろっているか": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@split(toLower(replace(parameters('Kawada 送信を許可するドメイン (ya_kawada_alloweddomains)'), ' ', '')), ';')"
+            },
+            "行を一覧にする": {
+              "runAfter": {
+                "許可するドメイン": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "ya_targetusers",
+                  "$select": "ya_upn",
+                  "$filter": "ya_upn ne null and statecode eq 0"
+                },
+                "authentication": "@parameters('$authentication')"
+              },
+              "runtimeConfiguration": {
+                "paginationPolicy": {
+                  "minimumItemCount": 100000
+                }
+              }
+            },
+            "UPN_の一覧": {
+              "runAfter": {
+                "行を一覧にする": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@outputs('行を一覧にする')?['body/value']",
+                "select": "@toLower(trim(item()?['ya_upn']))"
+              }
+            },
+            "自組織の対象者": {
+              "runAfter": {
+                "UPN_の一覧": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "description": "重複と、許可していないドメインの宛先を除く",
+              "inputs": {
+                "from": "@union(body('UPN_の一覧'), body('UPN_の一覧'))",
+                "where": "@and(equals(length(split(item(), '@')), 2), contains(outputs('許可するドメイン'), last(split(item(), '@'))))"
+              }
+            },
+            "対象者がいるか": {
+              "runAfter": {
+                "自組織の対象者": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "greater": [
+                  "@length(body('自組織の対象者'))",
+                  0
+                ]
+              },
+              "actions": {},
+              "else": {
+                "actions": {
+                  "対象者なしで終了する": {
+                    "runAfter": {},
+                    "type": "Terminate",
+                    "inputs": {
+                      "runStatus": "Failed",
+                      "runError": {
+                        "message": "送信できる対象者がいません。TargetUser の行と、許可するドメインを確かめてください。"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "訓練を登録する": {
+              "runAfter": {
+                "対象者がいるか": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "CreateRecord",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "ya_trainingcampaigns",
+                  "item/ya_name": "@triggerBody()?['text']",
+                  "item/ya_approvedby": "@triggerBody()?['text_1']",
+                  "item/ya_openedcount": 0,
+                  "item/ya_sentcount": 0
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "Apply_to_each": {
+              "runAfter": {
+                "訓練を登録する": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach",
+              "foreach": "@body('自組織の対象者')",
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "repetitions": 1
+                }
+              },
+              "actions": {
+                "番号": {
+                  "runAfter": {},
+                  "type": "Compose",
+                  "inputs": "@toLower(concat(replace(guid(), '-', ''), replace(guid(), '-', '')))"
+                },
+                "配信を登録する": {
+                  "runAfter": {
+                    "番号": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "CreateRecord",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "ya_trainingdeliveries",
+                      "item/ya_name": "@items('Apply_to_each')",
+                      "item/ya_token": "@outputs('番号')",
+                      "item/ya_campaign@odata.bind": "@concat('ya_trainingcampaigns(', outputs('訓練を登録する')?['body/ya_trainingcampaignid'], ')')"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "メールの送信_(V2)": {
+                  "runAfter": {
+                    "文面": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_office365",
+                      "operationId": "SendEmailV2",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                    },
+                    "parameters": {
+                      "emailMessage/To": "@items('Apply_to_each')",
+                      "emailMessage/Subject": "お見積のご送付",
+                      "emailMessage/Body": "<p>@{replace(outputs('文面'), '%URL%', concat(parameters('Kawada 訓練ページの URL (ya_kawada_trapurl)'), '&t=', outputs('番号')))}</p>",
+                      "emailMessage/Importance": "High"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "文面": {
+                  "runAfter": {
+                    "配信を登録する": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Compose",
+                  "inputs": "Contoso株式会社　ご担当者様<br>\n<br>\n平素よりお世話になっております。<br>\n株式会社Foobarの佐藤です。<br>\n<br>\nさて、先日ご依頼いただきましたお見積をご用意できましたので、<br>\n以下のリンクからご確認ください。<br>\n<a href=\"%URL%\">お見積書</a><br>\n<br>\nお忙しいところ大変恐れ入りますが、<br>\nご査収のほど何卒宜しくお願いいたします。"
+                },
+                "送信日時を記録する": {
+                  "runAfter": {
+                    "メールの送信_(V2)": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "UpdateRecord",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "ya_trainingdeliveries",
+                      "recordId": "@outputs('配信を登録する')?['body/ya_trainingdeliveryid']",
+                      "item/ya_senton": "@utcNow()"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              }
+            },
+            "送信できた配信": {
+              "runAfter": {
+                "Apply_to_each": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "ya_trainingdeliveries",
+                  "$select": "ya_trainingdeliveryid",
+                  "$filter": "_ya_campaign_value eq @{outputs('訓練を登録する')?['body/ya_trainingcampaignid']} and ya_senton ne null"
+                },
+                "authentication": "@parameters('$authentication')"
+              },
+              "runtimeConfiguration": {
+                "paginationPolicy": {
+                  "minimumItemCount": 100000
+                }
+              }
+            },
+            "送信数を記録する": {
+              "runAfter": {
+                "送信できた配信": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "UpdateRecord",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "ya_trainingcampaigns",
+                  "recordId": "@outputs('訓練を登録する')?['body/ya_trainingcampaignid']",
+                  "item/ya_sentcount": "@length(outputs('送信できた配信')?['body/value'])"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "送信の失敗を伝える": {
+              "runAfter": {
+                "送信数を記録する": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "equals": [
+                  "@length(outputs('送信できた配信')?['body/value'])",
+                  "@length(body('自組織の対象者'))"
+                ]
+              },
+              "actions": {},
+              "else": {
+                "actions": {
+                  "失敗にする": {
+                    "runAfter": {},
+                    "type": "Compose",
+                    "inputs": "@int('一部の宛先に送信できませんでした')",
+                    "description": "わざと失敗させて、「失敗したときの処理」で管理者に知らせる"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "失敗したときの処理": {
+          "runAfter": {
+            "Trainingの処理": [
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "actions": {
+            "管理者のメールがあるとき": {
+              "runAfter": {},
+              "type": "If",
+              "expression": {
+                "contains": [
+                  "@parameters('Kawada 管理者のメール (ya_kawada_adminmail)')",
+                  "@@"
+                ]
+              },
+              "actions": {
+                "管理者に通知する": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_office365",
+                      "operationId": "SendEmailV2",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                    },
+                    "parameters": {
+                      "emailMessage/To": "@parameters('Kawada 管理者のメール (ya_kawada_adminmail)')",
+                      "emailMessage/Subject": "[Kawada] 訓練のメールを送信できませんでした",
+                      "emailMessage/Body": "<p>フロー「Training」の実行に失敗しました。</p><p><a href=\"https://make.powerautomate.com/environments/@{workflow()?['tags']?['environmentName']}/flows/@{workflow()?['name']}/runs/@{workflow()?['run']?['name']}\">実行の詳細</a></p>"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "失敗で終了する": {
+              "runAfter": {
+                "管理者のメールがあるとき": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "message": "訓練のメールを送信できませんでした"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "templateName": null
+  },
+  "schemaVersion": "1.0.0.0"
+}

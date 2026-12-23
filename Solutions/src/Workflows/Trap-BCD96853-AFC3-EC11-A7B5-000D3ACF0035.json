@@ -1,0 +1,309 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_sharedcommondataserviceforapps_kawada"
+        },
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        }
+      },
+      "shared_office365": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_sharedoffice365_kawada"
+        },
+        "api": {
+          "name": "shared_office365"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "Kawada 管理者のメール (ya_kawada_adminmail)": {
+          "defaultValue": "なし",
+          "type": "String",
+          "metadata": {
+            "schemaName": "ya_kawada_adminmail",
+            "description": "フローが失敗したときの通知の宛先。「なし」にすると通知しない"
+          }
+        }
+      },
+      "triggers": {
+        "manual": {
+          "type": "Request",
+          "kind": "Http",
+          "inputs": {
+            "method": "GET",
+            "triggerAuthenticationType": "All"
+          }
+        }
+      },
+      "actions": {
+        "訓練のページを返す": {
+          "runAfter": {},
+          "type": "Response",
+          "kind": "Http",
+          "description": "番号が正しくても間違っていても、同じページを返す",
+          "inputs": {
+            "statusCode": 200,
+            "headers": {
+              "Content-Type": "text/html; charset=utf-8",
+              "Cache-Control": "no-store",
+              "X-Robots-Tag": "noindex"
+            },
+            "body": "<!DOCTYPE html>\n<html lang=\"ja\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>標的型攻撃メールの訓練</title>\n<style>body{font-family:\"Segoe UI\",Meiryo,sans-serif;line-height:1.8;color:#1b1b1b;background:#fff;max-width:42rem;margin:0 auto;padding:2rem 1rem}h1{font-size:1.5rem}h2{font-size:1.1rem;margin-top:2rem}.box{border:2px solid #b45309;background:#fffbeb;padding:1rem;border-radius:.5rem}</style></head>\n<body><h1>これは標的型攻撃メールの訓練です</h1>\n<p class=\"box\">あなたが開いたリンクは、社内の訓練のために送られたものです。パソコンに被害はありません。本物の攻撃メールだった場合は、ウイルスへの感染や情報の流出につながるおそれがありました。</p>\n<h2>見分けるポイント</h2><ul><li>差出人の名前だけでなく、メールアドレスのドメインを確認する</li><li>依頼した覚えのない見積書や請求書を疑う</li><li>リンクを開く前に、ポインターを合わせてリンク先の URL を確認する</li><li>急がせる表現や、重要度「高」の指定に注意する</li></ul>\n<h2>不審なメールを受け取ったら</h2><ol><li>リンクや添付ファイルを開かない</li><li>返信せず、電話など別の方法で差出人に確認する</li><li>社内の情報セキュリティの窓口に報告する</li></ol>\n<p>開いてしまったときも、すぐに報告することで被害を小さくできます。</p></body></html>"
+          }
+        },
+        "Trapの処理": {
+          "runAfter": {
+            "訓練のページを返す": [
+              "Succeeded"
+            ]
+          },
+          "type": "Scope",
+          "actions": {
+            "番号の形が正しいか": {
+              "runAfter": {},
+              "type": "If",
+              "expression": {
+                "and": [
+                  {
+                    "equals": [
+                      "@length(coalesce(triggerOutputs()?['queries']?['t'], ''))",
+                      64
+                    ]
+                  },
+                  {
+                    "not": {
+                      "contains": [
+                        "@coalesce(triggerOutputs()?['queries']?['t'], '')",
+                        "'"
+                      ]
+                    }
+                  }
+                ]
+              },
+              "actions": {
+                "配信を探す": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "ListRecords",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "ya_trainingdeliveries",
+                      "$select": "ya_trainingdeliveryid,ya_name,ya_firstaccessedon,_ya_campaign_value",
+                      "$filter": "ya_token eq '@{coalesce(triggerOutputs()?['queries']?['t'], '')}'",
+                      "$top": 1
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "配信があるとき": {
+                  "runAfter": {
+                    "配信を探す": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "If",
+                  "expression": {
+                    "greater": [
+                      "@length(outputs('配信を探す')?['body/value'])",
+                      0
+                    ]
+                  },
+                  "actions": {
+                    "新しい行を追加する": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "CreateRecord",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                        },
+                        "parameters": {
+                          "entityName": "ya_accesslogs",
+                          "item/ya_upn": "@first(outputs('配信を探す')?['body/value'])?['ya_name']",
+                          "item/ya_delivery@odata.bind": "@concat('ya_trainingdeliveries(', first(outputs('配信を探す')?['body/value'])?['ya_trainingdeliveryid'], ')')"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    },
+                    "初めてのアクセスのとき": {
+                      "runAfter": {
+                        "新しい行を追加する": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "If",
+                      "expression": {
+                        "equals": [
+                          "@first(outputs('配信を探す')?['body/value'])?['ya_firstaccessedon']",
+                          "@null"
+                        ]
+                      },
+                      "actions": {
+                        "最初のアクセス日時を記録する": {
+                          "runAfter": {},
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_commondataserviceforapps",
+                              "operationId": "UpdateRecord",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                            },
+                            "parameters": {
+                              "entityName": "ya_trainingdeliveries",
+                              "recordId": "@first(outputs('配信を探す')?['body/value'])?['ya_trainingdeliveryid']",
+                              "item/ya_firstaccessedon": "@utcNow()"
+                            },
+                            "authentication": "@parameters('$authentication')"
+                          }
+                        },
+                        "リンクを開いた配信": {
+                          "runAfter": {
+                            "最初のアクセス日時を記録する": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_commondataserviceforapps",
+                              "operationId": "ListRecords",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                            },
+                            "parameters": {
+                              "entityName": "ya_trainingdeliveries",
+                              "$select": "ya_trainingdeliveryid",
+                              "$filter": "_ya_campaign_value eq @{first(outputs('配信を探す')?['body/value'])?['_ya_campaign_value']} and ya_firstaccessedon ne null"
+                            },
+                            "authentication": "@parameters('$authentication')"
+                          },
+                          "runtimeConfiguration": {
+                            "paginationPolicy": {
+                              "minimumItemCount": 100000
+                            }
+                          }
+                        },
+                        "アクセス数を記録する": {
+                          "runAfter": {
+                            "リンクを開いた配信": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_commondataserviceforapps",
+                              "operationId": "UpdateRecord",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                            },
+                            "parameters": {
+                              "entityName": "ya_trainingcampaigns",
+                              "recordId": "@first(outputs('配信を探す')?['body/value'])?['_ya_campaign_value']",
+                              "item/ya_openedcount": "@length(outputs('リンクを開いた配信')?['body/value'])"
+                            },
+                            "authentication": "@parameters('$authentication')"
+                          }
+                        }
+                      },
+                      "else": {
+                        "actions": {}
+                      }
+                    }
+                  },
+                  "else": {
+                    "actions": {}
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            }
+          }
+        },
+        "失敗したときの処理": {
+          "runAfter": {
+            "Trapの処理": [
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "Scope",
+          "actions": {
+            "管理者のメールがあるとき": {
+              "runAfter": {},
+              "type": "If",
+              "expression": {
+                "contains": [
+                  "@parameters('Kawada 管理者のメール (ya_kawada_adminmail)')",
+                  "@@"
+                ]
+              },
+              "actions": {
+                "管理者に通知する": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_office365",
+                      "operationId": "SendEmailV2",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                    },
+                    "parameters": {
+                      "emailMessage/To": "@parameters('Kawada 管理者のメール (ya_kawada_adminmail)')",
+                      "emailMessage/Subject": "[Kawada] アクセスを記録できませんでした",
+                      "emailMessage/Body": "<p>フロー「Trap」の実行に失敗しました。</p><p><a href=\"https://make.powerautomate.com/environments/@{workflow()?['tags']?['environmentName']}/flows/@{workflow()?['name']}/runs/@{workflow()?['run']?['name']}\">実行の詳細</a></p>"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "失敗で終了する": {
+              "runAfter": {
+                "管理者のメールがあるとき": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "message": "アクセスを記録できませんでした"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "templateName": null
+  },
+  "schemaVersion": "1.0.0.0"
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<EntityRelationships xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <EntityRelationship Name="business_unit_ya_accesslog" />
+  <EntityRelationship Name="business_unit_ya_targetuser" />
+  <EntityRelationship Name="lk_ya_accesslog_createdby" />
+  <EntityRelationship Name="lk_ya_accesslog_modifiedby" />
+  <EntityRelationship Name="lk_ya_targetuser_createdby" />
+  <EntityRelationship Name="lk_ya_targetuser_modifiedby" />
+  <EntityRelationship Name="owner_ya_accesslog" />
+  <EntityRelationship Name="owner_ya_targetuser" />
+  <EntityRelationship Name="team_ya_accesslog" />
+  <EntityRelationship Name="team_ya_targetuser" />
+  <EntityRelationship Name="user_ya_accesslog" />
+  <EntityRelationship Name="user_ya_targetuser" />
+  <EntityRelationship Name="ya_trainingdelivery_ya_campaign_ya_trainingcampaign" />
+  <EntityRelationship Name="ya_accesslog_ya_delivery_ya_trainingdelivery" />
+</EntityRelationships>
